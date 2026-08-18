@@ -12,3 +12,4 @@ CLEANUP_BIKE_PARKING_LEFTOVERS.sql
 Thumbs.db
 supabase/migrations/20260818000001_init_schema.sql
 supabase/migrations/20260818000002_seed_existing_submissions.sql
+ADD_MANUAL_SUBMISSION_FEATURE.sql

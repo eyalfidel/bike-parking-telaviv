@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ניהול — חניית אופניים בתל אביב-יפו</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   :root{
     /* matches index.html / the original app's design tokens */
@@ -101,6 +102,13 @@
   .add-admin-form input{flex:1;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;}
   .add-admin-form button{padding:9px 16px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;font-size:13px;}
   .link-btn{background:none;border:none;color:var(--danger);cursor:pointer;font-size:12px;text-decoration:underline;}
+
+  /* manual "new submission" drawer */
+  #newMap{width:100%;height:200px;border-radius:8px;border:1px solid var(--border);margin-bottom:4px;}
+  .radio-row{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;padding:4px 0;cursor:pointer;}
+  .tag-grid{display:flex;flex-wrap:wrap;gap:6px;}
+  .tag-chip{border:1px solid var(--border);border-radius:16px;padding:4px 10px;font-size:11.5px;cursor:pointer;user-select:none;}
+  .tag-chip.selected{background:var(--primary);color:#fff;border-color:var(--primary);}
 </style>
 </head>
 <body>
@@ -160,6 +168,7 @@
         <select id="statusFilter" onchange="renderTable()">
           <option value="">כל הסטטוסים</option>
         </select>
+        <button onclick="openNewDrawer()" style="padding:7px 14px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-weight:600;font-size:12.5px;cursor:pointer;">+ הוספת דיווח ידני</button>
         <span class="count" id="rowCount"></span>
       </div>
       <div style="overflow-x:auto;">
@@ -233,6 +242,51 @@
   </div>
 </div>
 
+<!-- manual "new submission" drawer (e.g. a report that came in by phone) -->
+<div id="newOverlay" onclick="closeNewDrawer()" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:1400;"></div>
+<div id="newDrawer" style="position:fixed;top:0;left:0;bottom:0;width:400px;max-width:92vw;background:#fff;box-shadow:6px 0 24px rgba(0,0,0,.2);z-index:1500;display:none;flex-direction:column;padding:20px;overflow-y:auto;">
+  <span class="close-x" onclick="closeNewDrawer()">✕</span>
+  <h3 style="margin:0 0 4px;">הוספת דיווח ידני</h3>
+  <p style="color:var(--text-muted);font-size:11.5px;margin:0 0 12px;">לדיווחים שהתקבלו בטלפון / פנייה ישירה. לחצו על המפה כדי לסמן מיקום.</p>
+
+  <div id="newMap"></div>
+  <div class="detail-row"><label>כתובת</label><input type="text" id="n_address" placeholder="מאתר כתובת..."></div>
+
+  <div class="detail-row">
+    <label>סטטוס התחלתי</label>
+    <select id="n_status"></select>
+  </div>
+
+  <div class="detail-row">
+    <label>מצב חניה</label>
+    <div id="n_conditions"></div>
+  </div>
+
+  <div class="detail-row"><label>עמדות קיימות (אם ידוע)</label><input type="number" id="n_existing" min="0"></div>
+
+  <div class="detail-row">
+    <label>נקודות עניין</label>
+    <div class="tag-grid" id="n_poi"></div>
+    <input type="text" id="n_poi_other" placeholder="פרט/י..." style="display:none;margin-top:8px;">
+  </div>
+
+  <div class="detail-row"><label>הערות</label><textarea id="n_comments"></textarea></div>
+
+  <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;">
+  <p style="font-size:11px;color:var(--text-muted);margin:0 0 8px;">פרטי המדווח (אופציונלי לדיווח ידני)</p>
+  <div class="detail-row"><label>שם</label><input type="text" id="n_name"></div>
+  <div class="detail-row"><label>טלפון</label><input type="text" id="n_phone"></div>
+  <div class="detail-row"><label>אימייל</label><input type="email" id="n_email"></div>
+  <div class="detail-row"><label>הערות פנימיות</label><textarea id="n_internal_notes"></textarea></div>
+
+  <div class="msg" id="newMsg"></div>
+  <div class="drawer-actions">
+    <button class="btn-secondary" onclick="closeNewDrawer()">ביטול</button>
+    <button class="btn" id="newSaveBtn" style="background:var(--primary);color:#fff;" onclick="createManualSubmission()">שמירה</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
   import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const SUPABASE_URL = 'https://mawyyatwjpqyfdhdshzh.supabase.co';
@@ -470,6 +524,105 @@ async function saveSubmission(){
   await loadSubmissions();
 }
 
+// ---------- manual "new submission" drawer ----------
+let newMap, newMarker, newLatLng = null;
+
+function ensureNewMap(){
+  if (newMap) return;
+  newMap = L.map('newMap', { zoomControl: false }).setView([32.0745, 34.7745], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
+  }).addTo(newMap);
+  newMap.on('click', async (e) => {
+    newLatLng = e.latlng;
+    if (newMarker) newMap.removeLayer(newMarker);
+    newMarker = L.marker(e.latlng).addTo(newMap);
+    try{
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${e.latlng.lat}&lon=${e.latlng.lng}&accept-language=he`);
+      const data = await res.json();
+      if (data?.display_name) document.getElementById('n_address').value = data.display_name;
+    }catch(err){ console.warn('reverse geocode failed', err); }
+  });
+}
+
+function openNewDrawer(){
+  document.getElementById('newOverlay').style.display = 'block';
+  document.getElementById('newDrawer').style.display = 'flex';
+  document.getElementById('newMsg').style.display = 'none';
+  newLatLng = null;
+  if (newMarker && newMap){ newMap.removeLayer(newMarker); newMarker = null; }
+
+  document.getElementById('n_status').innerHTML = Object.entries(STATUS_META)
+    .map(([k,m]) => `<option value="${k}" ${k==='pending'?'selected':''}>${m.label}</option>`).join('');
+  document.getElementById('n_conditions').innerHTML = Object.entries(CONDITIONS).map(([k,label]) => `
+    <label class="radio-row"><input type="radio" name="n_cond" value="${k}"> ${label}</label>
+  `).join('');
+  document.getElementById('n_poi').innerHTML = Object.entries(POI_LABELS).map(([k,label]) => `
+    <span class="tag-chip" data-key="${k}" onclick="toggleNewChip(this)">${label}</span>
+  `).join('');
+  document.getElementById('n_poi_other').style.display = 'none';
+  ['n_address','n_existing','n_comments','n_name','n_phone','n_email','n_internal_notes','n_poi_other']
+    .forEach(id => document.getElementById(id).value = '');
+
+  // Leaflet needs a visible container to size itself correctly.
+  setTimeout(() => { ensureNewMap(); newMap.invalidateSize(); }, 50);
+}
+
+function toggleNewChip(el){
+  el.classList.toggle('selected');
+  if (el.dataset.key === 'other'){
+    document.getElementById('n_poi_other').style.display = el.classList.contains('selected') ? 'block' : 'none';
+  }
+}
+
+function closeNewDrawer(){
+  document.getElementById('newOverlay').style.display = 'none';
+  document.getElementById('newDrawer').style.display = 'none';
+}
+
+async function createManualSubmission(){
+  const msgEl = document.getElementById('newMsg');
+  msgEl.style.display = 'none';
+  const cond = document.querySelector('input[name="n_cond"]:checked');
+
+  if (!newLatLng || !cond){
+    msgEl.className = 'msg error';
+    msgEl.textContent = 'חובה לסמן מיקום על המפה ולבחור מצב חניה.';
+    msgEl.style.display = 'block';
+    return;
+  }
+
+  const poi = Array.from(document.querySelectorAll('#n_poi .tag-chip.selected')).map(el => el.dataset.key);
+  const existing = document.getElementById('n_existing').value;
+  const btn = document.getElementById('newSaveBtn');
+  btn.disabled = true; btn.textContent = 'שומר...';
+
+  const { data, error } = await sb.rpc('admin_create_submission', {
+    p_lat: newLatLng.lat,
+    p_lng: newLatLng.lng,
+    p_address: document.getElementById('n_address').value.trim() || null,
+    p_parking_condition: cond.value,
+    p_status: document.getElementById('n_status').value,
+    p_reporter_name: document.getElementById('n_name').value.trim() || null,
+    p_reporter_phone: document.getElementById('n_phone').value.trim() || null,
+    p_reporter_email: document.getElementById('n_email').value.trim() || null,
+    p_existing_spaces_count: existing ? parseInt(existing, 10) : null,
+    p_points_of_interest: poi,
+    p_other_poi_text: poi.includes('other') ? (document.getElementById('n_poi_other').value.trim() || null) : null,
+    p_comments: document.getElementById('n_comments').value.trim() || null,
+    p_internal_notes: document.getElementById('n_internal_notes').value.trim() || null,
+  });
+
+  btn.disabled = false; btn.textContent = 'שמירה';
+
+  if (error){
+    msgEl.className = 'msg error'; msgEl.textContent = 'שגיאה: ' + error.message; msgEl.style.display = 'block';
+    return;
+  }
+  closeNewDrawer();
+  await loadSubmissions();
+}
+
 // ---------- admins ----------
 async function loadAdmins(){
   const { data, error } = await sb.rpc('list_admins');
@@ -514,6 +667,10 @@ window.closeDrawer = closeDrawer;
 window.saveSubmission = saveSubmission;
 window.addAdmin = addAdmin;
 window.revokeAdmin = revokeAdmin;
+window.openNewDrawer = openNewDrawer;
+window.closeNewDrawer = closeNewDrawer;
+window.toggleNewChip = toggleNewChip;
+window.createManualSubmission = createManualSubmission;
 
 // ---------- boot ----------
 function boot(){ checkSession(); }

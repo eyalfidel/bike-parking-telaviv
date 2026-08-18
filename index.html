@@ -186,11 +186,8 @@
     <nav>
       <button type="button" onclick="window.scrollTo(0,0)">מפה</button>
       <button type="button" onclick="togglePrivacy(true)">פרטיות</button>
+      <a href="admin.html" style="color:#fff;opacity:.85;font-size:13px;padding:6px 10px;text-decoration:none;">גישת מנהל</a>
     </nav>
-  </div>
-  <div style="display:flex;align-items:center;gap:10px;">
-    <div class="badge" id="connBadge"><span class="dot"></span><span id="connBadgeText">מתחבר ל-Supabase...</span></div>
-    <a href="admin.html" class="badge" style="text-decoration:none;color:#fff;">🔐 ניהול</a>
   </div>
 </header>
 
@@ -386,8 +383,9 @@ function bikeIcon(color){
 }
 
 function setConnBadge(text, ok){
-  document.getElementById('connBadgeText').textContent = text;
-  document.getElementById('connBadge').classList.toggle('dot-err', !ok);
+  // No visible UI for this — citizens using the public map don't need
+  // to see backend connection status. Kept as a console breadcrumb.
+  console[ok ? 'log' : 'error']('[supabase]', text);
 }
 
 async function loadData(){

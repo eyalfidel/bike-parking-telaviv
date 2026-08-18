@@ -47,7 +47,14 @@ CREATE OR REPLACE FUNCTION public.has_role(_user_id UUID, _role public.app_role)
 RETURNS BOOLEAN LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role)
 $$;
-REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon, authenticated;
+-- authenticated MUST be able to EXECUTE this: it's called from inside
+-- RLS policy expressions (e.g. "Admins can view all submissions"),
+-- which are evaluated under the querying role's own privileges.
+-- SECURITY DEFINER only elevates privileges *inside* the function
+-- body, not for the act of calling it — revoking EXECUTE here breaks
+-- every RLS policy that references has_role() for `authenticated`.
+REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated;
 
 DROP POLICY IF EXISTS "Users can see own roles" ON public.user_roles;
 CREATE POLICY "Users can see own roles" ON public.user_roles
@@ -255,6 +262,70 @@ GRANT EXECUTE ON FUNCTION public.submit_bike_parking_report(
 
 GRANT USAGE, SELECT ON SEQUENCE public.bp_case_number_seq TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.generate_bp_case_number() TO anon, authenticated;
+
+-- ---------- admin-created submissions (phone-in / walk-in reports) ----------
+-- Unlike submit_bike_parking_report, reporter contact info is optional
+-- here and the admin picks the initial status directly. Gated by
+-- has_role() inside the function body, which runs under the function
+-- owner's privileges (unlike an RLS policy expression), so this does
+-- NOT need EXECUTE granted broadly — only to authenticated, same as
+-- promote_to_admin etc.
+CREATE OR REPLACE FUNCTION public.admin_create_submission(
+  p_lat DOUBLE PRECISION,
+  p_lng DOUBLE PRECISION,
+  p_address TEXT,
+  p_parking_condition public.parking_condition,
+  p_status public.submission_status DEFAULT 'pending',
+  p_reporter_name TEXT DEFAULT NULL,
+  p_reporter_phone TEXT DEFAULT NULL,
+  p_reporter_email TEXT DEFAULT NULL,
+  p_existing_spaces_count INTEGER DEFAULT NULL,
+  p_points_of_interest public.poi_tag[] DEFAULT '{}',
+  p_other_poi_text TEXT DEFAULT NULL,
+  p_comments TEXT DEFAULT NULL,
+  p_internal_notes TEXT DEFAULT NULL
+)
+RETURNS TABLE (id UUID, case_number TEXT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id UUID;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'admins only';
+  END IF;
+  IF p_lat IS NULL OR p_lat < -90 OR p_lat > 90 THEN
+    RAISE EXCEPTION 'invalid lat';
+  END IF;
+  IF p_lng IS NULL OR p_lng < -180 OR p_lng > 180 THEN
+    RAISE EXCEPTION 'invalid lng';
+  END IF;
+  IF p_parking_condition IS NULL THEN
+    RAISE EXCEPTION 'invalid parking_condition';
+  END IF;
+
+  INSERT INTO public.submissions (
+    latitude, longitude, address, parking_condition, status,
+    existing_spaces_count, points_of_interest, other_poi_text, comments,
+    reporter_name, phone, email, internal_notes
+  ) VALUES (
+    p_lat, p_lng, p_address, p_parking_condition, p_status,
+    p_existing_spaces_count, COALESCE(p_points_of_interest, '{}'), p_other_poi_text, p_comments,
+    p_reporter_name, p_reporter_phone, p_reporter_email, p_internal_notes
+  )
+  RETURNING id INTO v_id;
+
+  RETURN QUERY
+    SELECT s.id, s.case_number FROM public.submissions s WHERE s.id = v_id;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_create_submission(
+  double precision, double precision, text, public.parking_condition, public.submission_status,
+  text, text, text, integer, public.poi_tag[], text, text, text
+) TO authenticated;
 
 -- ---------- admin management ----------
 -- Promote/revoke/list are all admin-gated inside the function body

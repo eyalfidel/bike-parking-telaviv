@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ניהול — חניית אופניים בתל אביב-יפו</title>
+<style>
+  :root{
+    --primary:#1f6f5c;
+    --primary-dark:#154e41;
+    --bg:#f4f6f5;
+    --card:#ffffff;
+    --border:#e1e5e3;
+    --text:#1c2622;
+    --text-muted:#5b6b64;
+    --danger:#c0392b;
+    --shadow:0 4px 16px rgba(20,40,32,0.14);
+    --radius:12px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;font-family:"Segoe UI","Rubik","Heebo",Arial,sans-serif;
+    background:var(--bg);color:var(--text);min-height:100vh;
+  }
+  header{
+    background:var(--primary);color:#fff;padding:12px 20px;
+    display:flex;align-items:center;justify-content:space-between;box-shadow:var(--shadow);
+  }
+  header h1{margin:0;font-size:16px;}
+  header a{color:#fff;text-decoration:none;font-size:12.5px;opacity:.9;}
+  header .right{display:flex;align-items:center;gap:14px;font-size:12.5px;}
+  header button{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;}
+
+  .wrap{max-width:1100px;margin:0 auto;padding:20px;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;}
+
+  /* auth screen */
+  #authScreen{display:flex;align-items:center;justify-content:center;min-height:80vh;}
+  #authCard{width:340px;}
+  #authCard h2{margin:0 0 4px;font-size:18px;}
+  #authCard p.muted{color:var(--text-muted);font-size:12px;margin:0 0 16px;}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border);}
+  .tabs button{flex:1;padding:8px;border:none;background:none;cursor:pointer;font-size:13px;color:var(--text-muted);border-bottom:2px solid transparent;}
+  .tabs button.active{color:var(--primary);border-color:var(--primary);font-weight:600;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px;}
+  .field input{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;}
+  .btn{width:100%;padding:10px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-weight:600;font-size:13.5px;cursor:pointer;}
+  .btn:disabled{opacity:.6;cursor:default;}
+  .btn-secondary{background:#eee;color:#333;}
+  .msg{font-size:12px;margin-top:10px;padding:8px 10px;border-radius:8px;display:none;}
+  .msg.error{background:#fdecea;color:var(--danger);display:block;}
+  .msg.ok{background:#eef6f2;color:var(--primary-dark);display:block;}
+
+  /* pending-approval screen */
+  #pendingScreen{display:none;align-items:center;justify-content:center;min-height:80vh;text-align:center;}
+  #pendingScreen .card{max-width:420px;}
+
+  /* dashboard */
+  #dashboard{display:none;}
+  .subtabs{display:flex;gap:8px;margin-bottom:16px;}
+  .subtabs button{padding:8px 16px;border:1px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-size:13px;}
+  .subtabs button.active{background:var(--primary);color:#fff;border-color:var(--primary);}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);}
+  th{color:var(--text-muted);font-weight:600;font-size:11.5px;}
+  tr.clickable{cursor:pointer;}
+  tr.clickable:hover{background:var(--bg);}
+  .status-pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;}
+  .filter-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center;}
+  .filter-row select{padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;font-family:inherit;}
+  .filter-row .count{color:var(--text-muted);font-size:12px;margin-inline-start:auto;}
+
+  /* detail drawer */
+  #overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:1400;}
+  #drawer{
+    position:fixed;top:0;left:0;bottom:0;width:420px;max-width:92vw;background:#fff;
+    box-shadow:6px 0 24px rgba(0,0,0,.2);z-index:1500;display:none;flex-direction:column;
+    padding:20px;overflow-y:auto;
+  }
+  #drawer h3{margin:0 0 2px;font-size:16px;}
+  #drawer .case{color:var(--text-muted);font-size:11.5px;margin-bottom:16px;}
+  #drawer .close-x{position:absolute;left:16px;top:16px;cursor:pointer;font-size:18px;color:var(--text-muted);}
+  .detail-row{margin-bottom:12px;}
+  .detail-row label{display:block;font-size:11px;color:var(--text-muted);margin-bottom:2px;}
+  .detail-row .val{font-size:13px;line-height:1.5;}
+  .detail-row textarea, .detail-row select, .detail-row input{
+    width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;
+  }
+  .detail-row textarea{min-height:60px;resize:vertical;}
+  .drawer-actions{display:flex;gap:8px;margin-top:16px;position:sticky;bottom:0;background:#fff;padding-top:10px;}
+  .drawer-actions button{flex:1;padding:10px;border-radius:8px;border:none;font-weight:600;font-size:13px;cursor:pointer;}
+  .history-item{font-size:11.5px;color:var(--text-muted);padding:4px 0;border-bottom:1px dashed var(--border);}
+
+  /* admins tab */
+  #adminsList{margin-top:10px;}
+  .admin-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;}
+  .add-admin-form{display:flex;gap:8px;margin-top:14px;}
+  .add-admin-form input{flex:1;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;}
+  .add-admin-form button{padding:9px 16px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;font-size:13px;}
+  .link-btn{background:none;border:none;color:var(--danger);cursor:pointer;font-size:12px;text-decoration:underline;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔐 ניהול — חניית אופניים בתל אביב-יפו</h1>
+  <div class="right">
+    <a href="index.html">← חזרה למפה הציבורית</a>
+    <span id="userEmail"></span>
+    <button id="logoutBtn" style="display:none;">התנתקות</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- AUTH -->
+  <div id="authScreen">
+    <div class="card" id="authCard">
+      <div class="tabs">
+        <button id="tabLogin" class="active" onclick="switchAuthTab('login')">התחברות</button>
+        <button id="tabSignup" onclick="switchAuthTab('signup')">הרשמה</button>
+      </div>
+      <h2 id="authTitle">התחברות</h2>
+      <p class="muted">אזור זה מוגבל לצוות מורשה בלבד.</p>
+      <div class="field">
+        <label>אימייל</label>
+        <input type="email" id="auth_email">
+      </div>
+      <div class="field">
+        <label>סיסמה</label>
+        <input type="password" id="auth_password">
+      </div>
+      <button class="btn" id="authSubmitBtn" onclick="handleAuthSubmit()">התחבר</button>
+      <div class="msg" id="authMsg"></div>
+    </div>
+  </div>
+
+  <!-- PENDING APPROVAL (logged in, not admin) -->
+  <div id="pendingScreen">
+    <div class="card">
+      <h2>ההרשמה בוצעה ✅</h2>
+      <p class="muted">אין לך עדיין הרשאות ניהול. בקש/י ממנהל/ת קיים/ת להוסיף אותך במסך "ניהול אדמינים", לפי הכתובת:</p>
+      <p style="font-weight:700;" id="pendingEmail"></p>
+      <button class="btn btn-secondary" onclick="logout()">התנתקות</button>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard">
+    <div class="subtabs">
+      <button id="subtabSubmissions" class="active" onclick="switchDashTab('submissions')">פניות</button>
+      <button id="subtabAdmins" onclick="switchDashTab('admins')">ניהול אדמינים</button>
+    </div>
+
+    <div id="viewSubmissions" class="card">
+      <div class="filter-row">
+        <select id="statusFilter" onchange="renderTable()">
+          <option value="">כל הסטטוסים</option>
+        </select>
+        <span class="count" id="rowCount"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>תיק</th><th>כתובת</th><th>מדווח</th><th>סטטוס</th><th>תאריך</th></tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="viewAdmins" class="card" style="display:none;">
+      <h3 style="margin-top:0;">אדמינים קיימים</h3>
+      <div id="adminsList"></div>
+      <h3>הוספת אדמין</h3>
+      <p class="muted" style="font-size:11.5px;">ניתן להוסיף רק מייל של מי שכבר נרשם/ה במסך ההתחברות.</p>
+      <div class="add-admin-form">
+        <input type="email" id="newAdminEmail" placeholder="email@example.com">
+        <button onclick="addAdmin()">הוסף/י</button>
+      </div>
+      <div class="msg" id="adminsMsg"></div>
+    </div>
+  </div>
+
+</div>
+
+<div id="overlay" onclick="closeDrawer()"></div>
+<div id="drawer">
+  <span class="close-x" onclick="closeDrawer()">✕</span>
+  <h3 id="d_title"></h3>
+  <div class="case" id="d_case"></div>
+
+  <div class="detail-row">
+    <label>סטטוס</label>
+    <select id="d_status"></select>
+  </div>
+
+  <div class="detail-row"><label>כתובת</label><div class="val" id="d_address"></div></div>
+  <div class="detail-row"><label>קואורדינטות</label><div class="val" id="d_coords"></div></div>
+  <div class="detail-row"><label>מצב חניה</label><div class="val" id="d_condition"></div></div>
+  <div class="detail-row"><label>נקודות עניין</label><div class="val" id="d_poi"></div></div>
+  <div class="detail-row"><label>עמדות קיימות</label><div class="val" id="d_existing"></div></div>
+  <div class="detail-row"><label>הערות המדווח</label><div class="val" id="d_comments"></div></div>
+  <div class="detail-row"><label>תמונה מצורפת</label><div class="val" id="d_photo"></div></div>
+
+  <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+  <div class="detail-row"><label>שם מדווח</label><div class="val" id="d_name"></div></div>
+  <div class="detail-row"><label>טלפון</label><div class="val" id="d_phone"></div></div>
+  <div class="detail-row"><label>אימייל</label><div class="val" id="d_email"></div></div>
+  <div class="detail-row"><label>תאריך דיווח</label><div class="val" id="d_created"></div></div>
+
+  <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+  <div class="detail-row">
+    <label>תגובת צוות (מוצג לציבור)</label>
+    <textarea id="d_admin_response"></textarea>
+  </div>
+  <div class="detail-row">
+    <label>הערות פנימיות (לא מוצג לציבור)</label>
+    <textarea id="d_internal_notes"></textarea>
+  </div>
+
+  <div id="d_history"></div>
+
+  <div class="msg" id="drawerMsg"></div>
+  <div class="drawer-actions">
+    <button class="btn-secondary" onclick="closeDrawer()">סגירה</button>
+    <button class="btn" id="saveBtn" style="background:var(--primary);color:#fff;" onclick="saveSubmission()">שמירה</button>
+  </div>
+</div>
+
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+  const SUPABASE_URL = 'https://mawyyatwjpqyfdhdshzh.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_DOLKFrwFSBb1rUnuNAEm1Q__6FF6P-e';
+  window.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  window.dispatchEvent(new Event('sb-ready'));
+</script>
+<script>
+const STATUS_META = {
+  pending:          { label:'ממתין לאישור במערכת', color:'hsl(48,96%,40%)' },
+  in_review:        { label:'הבקשה התקבלה לבדיקה', color:'hsl(207,70%,45%)' },
+  approved:         { label:'הבקשה אושרה',          color:'hsl(160,60%,38%)' },
+  in_progress:      { label:'בטיפול',                color:'hsl(30,90%,45%)' },
+  referred_to_team: { label:'הועבר לצוות',           color:'hsl(265,55%,55%)' },
+  installed:        { label:'הותקן',                 color:'hsl(142,70%,36%)' },
+  rejected:         { label:'הבקשה נדחתה',           color:'hsl(0,70%,48%)' },
+  closed:           { label:'נסגר',                  color:'hsl(0,0%,50%)' },
+  hidden:           { label:'מוסתר',                 color:'hsl(0,0%,70%)' },
+};
+const CONDITIONS = {
+  none:'אין עמדות חניה לאופניים במיקום זה',
+  nearby:'קיימות עמדות חניה לאופניים בקרבת מקום, אך לא בנקודה המדויקת',
+  existing_needs_more:'קיימות עמדות חניה לאופניים במיקום זה, אך יש צורך בעמדות נוספות',
+};
+const POI_LABELS = {
+  commercial:'אזור מסחרי', educational:'מוסד חינוך', health:'מוסד בריאות', cultural:'מוסד תרבות',
+  transport:'מרכז תחבורה ציבורית', park:'פארק / מרחב ציבורי', residential:'סביבת מגורים ללא חצרות', other:'אחר',
+};
+
+let currentUser = null;
+let isAdmin = false;
+let allSubmissions = [];
+let selectedId = null;
+let authMode = 'login';
+
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------- auth ----------
+function switchAuthTab(mode){
+  authMode = mode;
+  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+  document.getElementById('tabSignup').classList.toggle('active', mode === 'signup');
+  document.getElementById('authTitle').textContent = mode === 'login' ? 'התחברות' : 'הרשמה';
+  document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'התחבר' : 'הרשם';
+  document.getElementById('authMsg').style.display = 'none';
+}
+
+async function handleAuthSubmit(){
+  const email = document.getElementById('auth_email').value.trim();
+  const password = document.getElementById('auth_password').value;
+  const msgEl = document.getElementById('authMsg');
+  msgEl.className = 'msg'; msgEl.style.display = 'none';
+
+  if (!email || !password){
+    msgEl.className = 'msg error'; msgEl.textContent = 'נא למלא אימייל וסיסמה.'; return;
+  }
+
+  const btn = document.getElementById('authSubmitBtn');
+  btn.disabled = true;
+
+  let result;
+  if (authMode === 'login'){
+    result = await sb.auth.signInWithPassword({ email, password });
+  } else {
+    result = await sb.auth.signUp({ email, password });
+  }
+  btn.disabled = false;
+
+  if (result.error){
+    msgEl.className = 'msg error'; msgEl.textContent = result.error.message; msgEl.style.display = 'block';
+    return;
+  }
+
+  if (authMode === 'signup' && !result.data.session){
+    msgEl.className = 'msg ok';
+    msgEl.textContent = 'נרשמת בהצלחה. בהתאם להגדרות הפרויקט ייתכן שצריך לאשר את המייל לפני התחברות — נסה/י להתחבר.';
+    msgEl.style.display = 'block';
+    return;
+  }
+  await checkSession();
+}
+
+async function logout(){
+  await sb.auth.signOut();
+  location.reload();
+}
+document.getElementById('logoutBtn').addEventListener('click', logout);
+
+async function checkSession(){
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session){
+    show('authScreen');
+    return;
+  }
+  currentUser = session.user;
+  document.getElementById('userEmail').textContent = currentUser.email;
+  document.getElementById('logoutBtn').style.display = 'inline-block';
+
+  const { data: roles, error } = await sb.from('user_roles').select('role').eq('user_id', currentUser.id);
+  isAdmin = !error && roles && roles.some(r => r.role === 'admin');
+
+  if (!isAdmin){
+    document.getElementById('pendingEmail').textContent = currentUser.email;
+    show('pendingScreen');
+    return;
+  }
+
+  show('dashboard');
+  await loadSubmissions();
+  await loadAdmins();
+}
+
+function show(id){
+  ['authScreen','pendingScreen','dashboard'].forEach(x => {
+    document.getElementById(x).style.display = (x === id) ? (x === 'dashboard' ? 'block' : 'flex') : 'none';
+  });
+}
+
+// ---------- dashboard tabs ----------
+function switchDashTab(tab){
+  document.getElementById('subtabSubmissions').classList.toggle('active', tab === 'submissions');
+  document.getElementById('subtabAdmins').classList.toggle('active', tab === 'admins');
+  document.getElementById('viewSubmissions').style.display = tab === 'submissions' ? 'block' : 'none';
+  document.getElementById('viewAdmins').style.display = tab === 'admins' ? 'block' : 'none';
+}
+
+// ---------- submissions ----------
+async function loadSubmissions(){
+  const { data, error } = await sb.from('submissions').select('*').order('created_at', { ascending: false });
+  if (error){ alert('שגיאה בטעינת פניות: ' + error.message); return; }
+  allSubmissions = data;
+
+  const filterEl = document.getElementById('statusFilter');
+  filterEl.innerHTML = '<option value="">כל הסטטוסים</option>' +
+    Object.entries(STATUS_META).map(([k,m]) => `<option value="${k}">${m.label}</option>`).join('');
+
+  renderTable();
+}
+
+function renderTable(){
+  const filter = document.getElementById('statusFilter').value;
+  const rows = allSubmissions.filter(r => !filter || r.status === filter);
+  document.getElementById('rowCount').textContent = `${rows.length} פניות`;
+  document.getElementById('tableBody').innerHTML = rows.map(r => {
+    const meta = STATUS_META[r.status] || { label:r.status, color:'#888' };
+    return `
+      <tr class="clickable" onclick="openDrawer('${r.id}')">
+        <td>${escapeHtml(r.case_number)}</td>
+        <td>${escapeHtml(r.address || '—')}</td>
+        <td>${escapeHtml(r.reporter_name || '—')}</td>
+        <td><span class="status-pill" style="background:${meta.color}">${meta.label}</span></td>
+        <td>${new Date(r.created_at).toLocaleDateString('he-IL')}</td>
+      </tr>`;
+  }).join('');
+}
+
+function openDrawer(id){
+  const r = allSubmissions.find(x => x.id === id);
+  if (!r) return;
+  selectedId = id;
+
+  document.getElementById('d_title').textContent = r.address || 'ללא כתובת';
+  document.getElementById('d_case').textContent = `${r.case_number} · נפתח ${new Date(r.created_at).toLocaleString('he-IL')}`;
+
+  document.getElementById('d_status').innerHTML = Object.entries(STATUS_META)
+    .map(([k,m]) => `<option value="${k}" ${k===r.status?'selected':''}>${m.label}</option>`).join('');
+
+  document.getElementById('d_address').textContent = r.address || '—';
+  document.getElementById('d_coords').textContent = `${r.latitude}, ${r.longitude}`;
+  document.getElementById('d_condition').textContent = CONDITIONS[r.parking_condition] || r.parking_condition;
+
+  let poiText = (r.points_of_interest || []).map(k => POI_LABELS[k] || k).join(', ') || '—';
+  if (r.points_of_interest?.includes('other') && r.other_poi_text) poiText += ` (${r.other_poi_text})`;
+  document.getElementById('d_poi').textContent = poiText;
+
+  document.getElementById('d_existing').textContent = r.existing_spaces_count ?? 'לא צוין';
+  document.getElementById('d_comments').textContent = r.comments || '—';
+  document.getElementById('d_photo').innerHTML = r.photo_url
+    ? `<a href="${escapeHtml(r.photo_url)}" target="_blank" rel="noopener">צפייה בתמונה ↗</a>` : '—';
+
+  document.getElementById('d_name').textContent = r.reporter_name || '—';
+  document.getElementById('d_phone').textContent = r.phone || '—';
+  document.getElementById('d_email').textContent = r.email || '—';
+  document.getElementById('d_created').textContent = new Date(r.created_at).toLocaleString('he-IL');
+
+  document.getElementById('d_admin_response').value = r.admin_response || '';
+  document.getElementById('d_internal_notes').value = r.internal_notes || '';
+
+  loadHistory(id);
+
+  document.getElementById('drawerMsg').style.display = 'none';
+  document.getElementById('overlay').style.display = 'block';
+  document.getElementById('drawer').style.display = 'flex';
+}
+
+async function loadHistory(id){
+  const el = document.getElementById('d_history');
+  const { data, error } = await sb.from('submission_history').select('*').eq('submission_id', id).order('created_at');
+  if (error || !data || !data.length){ el.innerHTML = ''; return; }
+  el.innerHTML = '<label style="display:block;font-size:11px;color:var(--text-muted);margin:10px 0 4px;">היסטוריית סטטוס</label>' +
+    data.map(h => `<div class="history-item">${new Date(h.created_at).toLocaleString('he-IL')} — ${(STATUS_META[h.old_status]||{}).label || h.old_status || '—'} ← ${(STATUS_META[h.new_status]||{}).label || h.new_status}</div>`).join('');
+}
+
+function closeDrawer(){
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('drawer').style.display = 'none';
+  selectedId = null;
+}
+
+async function saveSubmission(){
+  if (!selectedId) return;
+  const btn = document.getElementById('saveBtn');
+  const msgEl = document.getElementById('drawerMsg');
+  btn.disabled = true; btn.textContent = 'שומר...';
+
+  const { error } = await sb.from('submissions').update({
+    status: document.getElementById('d_status').value,
+    admin_response: document.getElementById('d_admin_response').value.trim() || null,
+    internal_notes: document.getElementById('d_internal_notes').value.trim() || null,
+  }).eq('id', selectedId);
+
+  btn.disabled = false; btn.textContent = 'שמירה';
+
+  if (error){
+    msgEl.className = 'msg error'; msgEl.textContent = 'שגיאה בשמירה: ' + error.message; msgEl.style.display = 'block';
+    return;
+  }
+  msgEl.className = 'msg ok'; msgEl.textContent = 'נשמר.'; msgEl.style.display = 'block';
+  await loadSubmissions();
+}
+
+// ---------- admins ----------
+async function loadAdmins(){
+  const { data, error } = await sb.rpc('list_admins');
+  const el = document.getElementById('adminsList');
+  if (error){ el.innerHTML = `<p class="muted">שגיאה בטעינת רשימת אדמינים: ${escapeHtml(error.message)}</p>`; return; }
+  el.innerHTML = data.map(a => `
+    <div class="admin-row">
+      <span>${escapeHtml(a.email)}${a.user_id === currentUser.id ? ' (את/ה)' : ''}</span>
+      ${a.user_id === currentUser.id ? '' : `<button class="link-btn" onclick="revokeAdmin('${escapeHtml(a.email)}')">הסרה</button>`}
+    </div>`).join('') || '<p class="muted">אין אדמינים עדיין.</p>';
+}
+
+async function addAdmin(){
+  const email = document.getElementById('newAdminEmail').value.trim();
+  const msgEl = document.getElementById('adminsMsg');
+  if (!email){ return; }
+  const { error } = await sb.rpc('promote_to_admin', { p_email: email });
+  if (error){
+    msgEl.className = 'msg error'; msgEl.textContent = error.message; msgEl.style.display = 'block';
+    return;
+  }
+  msgEl.className = 'msg ok'; msgEl.textContent = `${email} נוסף/ה כאדמין.`; msgEl.style.display = 'block';
+  document.getElementById('newAdminEmail').value = '';
+  await loadAdmins();
+}
+
+async function revokeAdmin(email){
+  if (!confirm(`להסיר הרשאות ניהול מ-${email}?`)) return;
+  const { error } = await sb.rpc('revoke_admin', { p_email: email });
+  if (error){ alert('שגיאה: ' + error.message); return; }
+  await loadAdmins();
+}
+
+// expose for inline handlers
+window.switchAuthTab = switchAuthTab;
+window.handleAuthSubmit = handleAuthSubmit;
+window.logout = logout;
+window.switchDashTab = switchDashTab;
+window.renderTable = renderTable;
+window.openDrawer = openDrawer;
+window.closeDrawer = closeDrawer;
+window.saveSubmission = saveSubmission;
+window.addAdmin = addAdmin;
+window.revokeAdmin = revokeAdmin;
+
+// ---------- boot ----------
+function boot(){ checkSession(); }
+if (window.sb) boot(); else window.addEventListener('sb-ready', boot, { once:true });
+</script>
+</body>
+</html>

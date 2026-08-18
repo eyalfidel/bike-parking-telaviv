@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>חניית אופניים בתל אביב-יפו | מיטל להבי</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --primary:#1f6f5c;
+    --primary-dark:#154e41;
+    --accent:#e8a33d;
+    --bg:#f4f6f5;
+    --card:#ffffff;
+    --border:#e1e5e3;
+    --text:#1c2622;
+    --text-muted:#5b6b64;
+    --danger:#c0392b;
+    --shadow:0 4px 16px rgba(20,40,32,0.14);
+    --radius:12px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"Segoe UI","Rubik","Heebo",Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+  }
+  header{
+    background:var(--primary);
+    color:#fff;
+    padding:10px 18px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    box-shadow:var(--shadow);
+    z-index:1200;
+  }
+  header .title-block h1{margin:0;font-size:16px;font-weight:700;}
+  header .title-block p{margin:2px 0 0;font-size:11.5px;opacity:.85;}
+  header .badge{
+    background:rgba(255,255,255,.15);
+    border:1px solid rgba(255,255,255,.4);
+    border-radius:20px;
+    padding:5px 12px;
+    font-size:11px;
+    white-space:nowrap;
+    display:flex;align-items:center;gap:6px;
+  }
+  header .badge .dot{width:7px;height:7px;border-radius:50%;background:#7bd88f;}
+  header .badge.dot-err .dot{background:#e07a5f;}
+  main{flex:1;position:relative;}
+  #map{position:absolute;inset:0;}
+
+  .bike-icon{
+    display:flex;align-items:center;justify-content:center;
+    width:30px;height:30px;border-radius:50%;
+    font-size:15px;
+    border:2px solid #fff;
+    box-shadow:0 1px 4px rgba(0,0,0,.4);
+  }
+
+  .panel{
+    position:absolute;
+    background:rgba(255,255,255,.97);
+    backdrop-filter:blur(4px);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    border:1px solid var(--border);
+    z-index:1000;
+  }
+  .btn-float{
+    position:absolute;
+    z-index:1000;
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:9px 14px;
+    font-size:13.5px;
+    font-weight:600;
+    cursor:pointer;
+    box-shadow:var(--shadow);
+    color:var(--text);
+  }
+  .btn-float.active{background:var(--primary);color:#fff;border-color:var(--primary);}
+  #filterToggle{top:14px;right:14px;}
+  #legendToggle{top:14px;right:110px;}
+
+  #legendPanel{top:58px;right:110px;padding:10px 12px;min-width:190px;display:none;}
+  #legendPanel h4{margin:0 0 8px;font-size:12px;}
+  .legend-row{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;}
+  .legend-dot{width:14px;height:14px;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px #ccc;}
+
+  #filterPanel{
+    top:58px;right:14px;width:280px;max-height:70vh;overflow-y:auto;
+    padding:14px 16px;display:none;
+  }
+  #filterPanel h3{margin:0 0 10px;font-size:14px;display:flex;justify-content:space-between;align-items:center;}
+  #filterPanel .close-x{cursor:pointer;font-size:16px;color:var(--text-muted);}
+  .filter-group{margin-bottom:14px;}
+  .filter-group h5{margin:0 0 6px;font-size:12px;color:var(--text-muted);font-weight:600;}
+  .filter-group label{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 0;cursor:pointer;}
+  .filter-actions{display:flex;gap:8px;margin-top:6px;}
+  .filter-actions button{flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:12px;cursor:pointer;}
+  .filter-actions button.primary{background:var(--primary);color:#fff;border-color:var(--primary);}
+
+  #bottomCard{
+    bottom:16px;right:14px;width:300px;padding:0;display:flex;flex-direction:column;gap:10px;
+  }
+  .notice-box{
+    background:#fff7db;border:2px solid var(--danger);border-radius:var(--radius);
+    padding:10px 12px;font-size:12px;line-height:1.5;box-shadow:var(--shadow);
+  }
+  .notice-box b{color:var(--danger);}
+  .info-card{
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:12px 14px;box-shadow:var(--shadow);font-size:12.5px;line-height:1.5;
+  }
+  .info-card h3{margin:0 0 4px;font-size:13.5px;}
+  .info-card .muted{color:var(--text-muted);font-size:11.5px;}
+  .info-card .row-between{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:11.5px;}
+  .info-card a{color:var(--primary);text-decoration:none;font-weight:600;}
+  .dev-note{
+    background:#eef6f2;border:1px solid var(--primary);border-radius:var(--radius);
+    padding:8px 12px;font-size:11px;color:var(--primary-dark);line-height:1.5;
+  }
+
+  #formPanel{
+    top:0;left:0;bottom:0;width:340px;max-width:92vw;border-radius:0;
+    box-shadow:6px 0 20px rgba(0,0,0,.15);
+    display:none;flex-direction:column;overflow-y:auto;padding:18px;z-index:1300;
+  }
+  #formPanel h3{margin:0 0 4px;font-size:16px;}
+  #formPanel .muted{color:var(--text-muted);font-size:11.5px;margin-bottom:14px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px;}
+  .field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=number],.field textarea{
+    width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;
+  }
+  .field textarea{resize:vertical;min-height:64px;}
+  .radio-row{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;padding:4px 0;cursor:pointer;}
+  .tag-grid{display:flex;flex-wrap:wrap;gap:6px;}
+  .tag-chip{border:1px solid var(--border);border-radius:16px;padding:4px 10px;font-size:11.5px;cursor:pointer;user-select:none;}
+  .tag-chip.selected{background:var(--primary);color:#fff;border-color:var(--primary);}
+  .required{color:var(--danger);}
+  .form-actions{display:flex;gap:8px;margin-top:16px;position:sticky;bottom:0;background:#fff;padding-top:8px;}
+  .form-actions button{flex:1;padding:10px;border-radius:8px;border:none;font-size:13.5px;font-weight:600;cursor:pointer;}
+  .form-actions .cancel{background:#eee;color:#333;}
+  .form-actions .submit{background:var(--primary);color:#fff;}
+  .form-actions .submit:disabled{opacity:.6;cursor:default;}
+  .error-text{color:var(--danger);font-size:11px;margin-top:3px;display:none;}
+
+  #successPanel{display:none;flex-direction:column;align-items:center;text-align:center;padding-top:60px;}
+  #successPanel .check{font-size:44px;margin-bottom:10px;}
+  #successPanel h3{margin:0 0 6px;}
+  #successPanel .case-no{background:var(--bg);border-radius:8px;padding:10px;margin:14px 0;font-family:monospace;font-size:14px;white-space:pre-line;}
+
+  #loadingBadge{
+    top:14px;left:50%;transform:translateX(-50%);
+    padding:7px 16px;font-size:12px;color:var(--text-muted);display:none;
+  }
+
+  @media (max-width:640px){
+    #bottomCard{right:8px;left:8px;width:auto;}
+    #filterPanel{right:8px;width:calc(100vw - 16px);}
+    #legendPanel{right:8px;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>🚲 חניית אופניים בתל אביב-יפו</h1>
+    <p>לשכת סגנית ראש העיר לתחבורה, בטיחות וקהילה גאה — מיטל להבי</p>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <div class="badge" id="connBadge"><span class="dot"></span><span id="connBadgeText">מתחבר ל-Supabase...</span></div>
+    <a href="admin.html" class="badge" style="text-decoration:none;color:#fff;">🔐 ניהול</a>
+  </div>
+</header>
+
+<main>
+  <div id="map"></div>
+
+  <div id="loadingBadge" class="panel">טוען מיקומים...</div>
+
+  <button id="filterToggle" class="btn-float">🔍 סינון</button>
+  <button id="legendToggle" class="btn-float">🎨 מקרא</button>
+
+  <div id="legendPanel" class="panel">
+    <h4>סטטוס דיווחים</h4>
+    <div id="legendList"></div>
+  </div>
+
+  <div id="filterPanel" class="panel">
+    <h3>סינון <span class="close-x" onclick="toggleFilters(false)">✕</span></h3>
+    <div class="filter-group">
+      <h5>מצב חניה</h5>
+      <div id="filterConditions"></div>
+    </div>
+    <div class="filter-group">
+      <h5>נקודות עניין</h5>
+      <div id="filterPOI"></div>
+    </div>
+    <div class="filter-actions">
+      <button onclick="clearFilters()">נקה סינון</button>
+      <button class="primary" onclick="toggleFilters(false)">החל</button>
+    </div>
+  </div>
+
+  <div id="bottomCard">
+    <div class="notice-box">
+      <b>שימו לב</b> — בשל מצב החירום, תהליך המיפוי והטיפול בעמדות הקשירה לאופניים יתעכב, עמכם הסליחה.
+    </div>
+    <div class="info-card">
+      <h3>📍 דווחו על מיקום חדש</h3>
+      <p class="muted">לחצו בכל מקום על המפה כדי לדווח על מיקום שזקוק לחניית אופניים. התרומה שלכם עוזרת לעצב את תשתית הרכיבה בתל אביב-יפו.</p>
+      <div class="row-between">
+        <span id="countLabel" class="muted">טוען...</span>
+        <a href="#" onclick="exportCsv();return false;">ייצוא ל-CSV ⬇</a>
+      </div>
+    </div>
+    <div class="dev-note">
+      🛠️ אתר עבודה (preview) — מחובר בפועל למסד הנתונים האמיתי ב-Supabase. דיווחים חדשים נשמרים במערכת ומחכים לאישור. מסך ניהול אדמין עדיין לא קיים ויתווסף בהמשך.
+    </div>
+  </div>
+
+  <!-- Submission form -->
+  <div id="formPanel" class="panel">
+    <div id="formView">
+      <h3>דיווח על מיקום חדש</h3>
+      <p class="muted">מלאו את הפרטים בהתאם למיקום שסימנתם על המפה.</p>
+
+      <div class="field">
+        <label>כתובת</label>
+        <input type="text" id="f_address" placeholder="מאתר כתובת...">
+      </div>
+
+      <div class="field">
+        <label>מצב חניה <span class="required">*</span></label>
+        <div id="f_conditions"></div>
+      </div>
+
+      <div class="field">
+        <label>מספר עמדות קיימות (אם ידוע)</label>
+        <input type="number" id="f_existing" min="0" placeholder="0">
+      </div>
+
+      <div class="field">
+        <label>נקודות עניין בסביבה</label>
+        <div class="tag-grid" id="f_poi"></div>
+        <input type="text" id="f_poi_other" placeholder="פרט/י..." style="display:none;margin-top:8px;">
+      </div>
+
+      <div class="field">
+        <label>הערות</label>
+        <textarea id="f_comments" placeholder="פירוט נוסף על המיקום, הבעיה וההצעה..."></textarea>
+      </div>
+
+      <div class="field">
+        <label>שם מלא <span class="required">*</span></label>
+        <input type="text" id="f_name">
+      </div>
+      <div class="field">
+        <label>טלפון <span class="required">*</span></label>
+        <input type="tel" id="f_phone">
+      </div>
+      <div class="field">
+        <label>אימייל <span class="required">*</span></label>
+        <input type="email" id="f_email">
+        <div class="error-text" id="f_error">נא למלא שם, טלפון, אימייל ומצב חניה.</div>
+      </div>
+
+      <p class="muted">המידע שיימסר ישמש לצורך בדיקה וטיפול בפנייה בלבד. פרטים אישיים לא יפורסמו ולא יועברו לגורם שאינו קשור ישירות לטיפול בפנייה.</p>
+
+      <div class="form-actions">
+        <button class="cancel" onclick="closeForm()">ביטול</button>
+        <button class="submit" id="submitBtn" onclick="submitForm()">שליחת דיווח</button>
+      </div>
+    </div>
+
+    <div id="successPanel">
+      <div class="check">✅</div>
+      <h3>תודה!</h3>
+      <p class="muted">הדיווח שלך נשמר במערכת ומחכה לבדיקה.</p>
+      <div class="case-no" id="caseNoDisplay"></div>
+      <button class="submit" style="width:100%;padding:10px;border-radius:8px;border:none;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;" onclick="closeForm()">סגירה</button>
+    </div>
+  </div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+  const SUPABASE_URL = 'https://mawyyatwjpqyfdhdshzh.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_DOLKFrwFSBb1rUnuNAEm1Q__6FF6P-e';
+
+  window.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  window.dispatchEvent(new Event('sb-ready'));
+</script>
+<script>
+// English DB keys <-> Hebrew display labels (matches the real app's schema)
+const STATUS_META = {
+  pending:          { label:'ממתין לאישור במערכת', color:'hsl(48,96%,53%)' },
+  in_review:        { label:'הבקשה התקבלה לבדיקה', color:'hsl(207,70%,45%)' },
+  approved:         { label:'הבקשה אושרה',          color:'hsl(160,60%,40%)' },
+  in_progress:      { label:'בטיפול',                color:'hsl(30,90%,50%)' },
+  referred_to_team: { label:'הועבר לצוות',           color:'hsl(265,55%,58%)' },
+  installed:        { label:'הותקן',                 color:'hsl(142,70%,40%)' },
+  rejected:         { label:'הבקשה נדחתה',           color:'hsl(0,70%,50%)' },
+  closed:           { label:'נסגר',                  color:'hsl(0,0%,55%)' },
+};
+const CONDITIONS = [
+  { key:'none',                 label:'אין עמדות חניה לאופניים במיקום זה' },
+  { key:'nearby',                label:'קיימות עמדות חניה לאופניים בקרבת מקום, אך לא בנקודה המדויקת' },
+  { key:'existing_needs_more',   label:'קיימות עמדות חניה לאופניים במיקום זה, אך יש צורך בעמדות נוספות' },
+];
+const POI_TAGS = [
+  { key:'commercial',    label:'אזור מסחרי' },
+  { key:'educational',   label:'מוסד חינוך' },
+  { key:'health',        label:'מוסד בריאות' },
+  { key:'cultural',      label:'מוסד תרבות' },
+  { key:'transport',     label:'מרכז תחבורה ציבורית' },
+  { key:'park',          label:'פארק / מרחב ציבורי' },
+  { key:'residential',   label:'סביבת מגורים ללא חצרות' },
+  { key:'other',         label:'אחר' },
+];
+const condLabel = k => (CONDITIONS.find(c => c.key === k) || {}).label || k;
+const poiLabel  = k => (POI_TAGS.find(p => p.key === k) || {}).label || k;
+
+let map, markersLayer;
+let allRecords = [];
+let activeFilters = { conditions: new Set(), poi: new Set() };
+let pendingLatLng = null;
+
+// ---------- init ----------
+function initMap(){
+  map = L.map('map', { zoomControl: true }).setView([32.0745, 34.7745], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+  map.on('click', onMapClick);
+}
+
+function bikeIcon(color){
+  return L.divIcon({
+    className: '',
+    html: `<div class="bike-icon" style="background:${color}">🚲</div>`,
+    iconSize: [30,30],
+    iconAnchor: [15,15],
+  });
+}
+
+function setConnBadge(text, ok){
+  document.getElementById('connBadgeText').textContent = text;
+  document.getElementById('connBadge').classList.toggle('dot-err', !ok);
+}
+
+async function loadData(){
+  document.getElementById('loadingBadge').style.display = 'block';
+  const { data, error } = await sb.from('submissions_public').select('*');
+  document.getElementById('loadingBadge').style.display = 'none';
+
+  if (error){
+    console.error(error);
+    setConnBadge('שגיאת חיבור ל-Supabase', false);
+    alert('שגיאה בטעינת נתוני המיקומים מ-Supabase: ' + error.message);
+    return;
+  }
+  setConnBadge('מחובר ל-Supabase', true);
+  allRecords = data.map(row => ({
+    id: row.id,
+    lat: row.latitude,
+    lng: row.longitude,
+    address: row.address,
+    parkingCondition: row.parking_condition,
+    pointsOfInterest: row.points_of_interest || [],
+    otherPoiText: row.other_poi_text,
+    comments: row.comments,
+    photoUrl: row.photo_url,
+    reporterName: row.reporter_name,
+    status: row.status,
+    adminResponse: row.admin_response,
+    adminPhotoUrl: row.admin_photo_url,
+    createdAt: row.created_at,
+  }));
+  buildFilterUI();
+  buildLegend();
+  renderMarkers();
+}
+
+// ---------- rendering ----------
+function passesFilters(rec){
+  if (activeFilters.conditions.size && !activeFilters.conditions.has(rec.parkingCondition)) return false;
+  if (activeFilters.poi.size){
+    const hit = (rec.pointsOfInterest||[]).some(t => activeFilters.poi.has(t));
+    if (!hit) return false;
+  }
+  return true;
+}
+
+function renderMarkers(){
+  markersLayer.clearLayers();
+  const records = allRecords.filter(passesFilters);
+  records.forEach(rec => {
+    const meta = STATUS_META[rec.status] || { color:'#888' };
+    const marker = L.marker([rec.lat, rec.lng], { icon: bikeIcon(meta.color) });
+    marker.bindPopup(popupHtml(rec));
+    marker.addTo(markersLayer);
+  });
+  document.getElementById('countLabel').textContent = `${records.length} מיקומים מוצגים`;
+}
+
+function popupHtml(rec){
+  let poi = (rec.pointsOfInterest||[]).map(poiLabel).join(', ') || '—';
+  if (rec.pointsOfInterest?.includes('other') && rec.otherPoiText) poi += ` (${rec.otherPoiText})`;
+  return `
+    <div style="font-size:12.5px;max-width:220px;line-height:1.5;">
+      <b>${escapeHtml(rec.address || 'ללא כתובת')}</b><br>
+      <span style="color:#555;">${escapeHtml(condLabel(rec.parkingCondition))}</span><br>
+      נקודות עניין: ${escapeHtml(poi)}<br>
+      ${rec.comments ? `<div style="margin-top:4px;color:#333;">${escapeHtml(rec.comments)}</div>` : ''}
+      ${rec.adminResponse ? `<div style="margin-top:4px;padding:4px 6px;background:#eef6f2;border-radius:6px;color:${'var(--primary-dark)'};"><b>תגובת הצוות:</b> ${escapeHtml(rec.adminResponse)}</div>` : ''}
+      <div style="margin-top:4px;font-size:11px;color:#888;">
+        ${rec.reporterName ? `דווח ע״י: ${escapeHtml(rec.reporterName)} · ` : ''}סטטוס: ${escapeHtml((STATUS_META[rec.status]||{}).label || rec.status)}
+      </div>
+    </div>`;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------- legend ----------
+function buildLegend(){
+  const el = document.getElementById('legendList');
+  el.innerHTML = Object.values(STATUS_META).map(meta => `
+    <div class="legend-row">
+      <span class="legend-dot" style="background:${meta.color}"></span>
+      <span>${meta.label}</span>
+    </div>`).join('');
+}
+
+// ---------- filters ----------
+function buildFilterUI(){
+  const condEl = document.getElementById('filterConditions');
+  condEl.innerHTML = CONDITIONS.map(c => `
+    <label><input type="checkbox" value="${c.key}" onchange="toggleFilter('conditions', this)"> ${c.label}</label>
+  `).join('');
+
+  const poiEl = document.getElementById('filterPOI');
+  poiEl.innerHTML = POI_TAGS.map(t => `
+    <label><input type="checkbox" value="${t.key}" onchange="toggleFilter('poi', this)"> ${t.label}</label>
+  `).join('');
+}
+
+function toggleFilter(group, input){
+  if (input.checked) activeFilters[group].add(input.value);
+  else activeFilters[group].delete(input.value);
+  renderMarkers();
+  updateFilterButtonState();
+}
+
+function clearFilters(){
+  activeFilters.conditions.clear();
+  activeFilters.poi.clear();
+  document.querySelectorAll('#filterPanel input[type=checkbox]').forEach(cb => cb.checked = false);
+  renderMarkers();
+  updateFilterButtonState();
+}
+
+function updateFilterButtonState(){
+  const active = activeFilters.conditions.size || activeFilters.poi.size;
+  document.getElementById('filterToggle').classList.toggle('active', !!active);
+}
+
+function toggleFilters(force){
+  const panel = document.getElementById('filterPanel');
+  const show = force !== undefined ? force : panel.style.display !== 'block';
+  panel.style.display = show ? 'block' : 'none';
+  document.getElementById('legendPanel').style.display = 'none';
+}
+function toggleLegend(){
+  const panel = document.getElementById('legendPanel');
+  panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+  document.getElementById('filterPanel').style.display = 'none';
+}
+document.getElementById('filterToggle').addEventListener('click', () => toggleFilters());
+document.getElementById('legendToggle').addEventListener('click', toggleLegend);
+
+// ---------- submission form ----------
+function onMapClick(e){
+  pendingLatLng = e.latlng;
+  openForm();
+  reverseGeocode(e.latlng.lat, e.latlng.lng);
+}
+
+function openForm(){
+  document.getElementById('formPanel').style.display = 'flex';
+  document.getElementById('formView').style.display = 'block';
+  document.getElementById('successPanel').style.display = 'none';
+  document.getElementById('f_address').value = 'מאתר כתובת...';
+
+  document.getElementById('f_conditions').innerHTML = CONDITIONS.map(c => `
+    <label class="radio-row"><input type="radio" name="f_cond" value="${c.key}"> ${c.label}</label>
+  `).join('');
+
+  document.getElementById('f_poi').innerHTML = POI_TAGS.map(t => `
+    <span class="tag-chip" data-key="${t.key}" onclick="toggleChip(this)">${t.label}</span>
+  `).join('');
+  document.getElementById('f_poi_other').style.display = 'none';
+  document.getElementById('f_poi_other').value = '';
+
+  ['f_existing','f_comments','f_name','f_phone','f_email'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f_error').style.display = 'none';
+}
+
+function toggleChip(el){
+  el.classList.toggle('selected');
+  if (el.dataset.key === 'other'){
+    const otherInput = document.getElementById('f_poi_other');
+    otherInput.style.display = el.classList.contains('selected') ? 'block' : 'none';
+  }
+}
+
+function closeForm(){
+  document.getElementById('formPanel').style.display = 'none';
+  pendingLatLng = null;
+}
+
+async function reverseGeocode(lat, lng){
+  try{
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=he`);
+    const data = await res.json();
+    const addrInput = document.getElementById('f_address');
+    if (data && data.display_name && addrInput.value === 'מאתר כתובת...') {
+      addrInput.value = data.display_name;
+    }
+  }catch(e){
+    console.warn('reverse geocode failed', e);
+    const addrInput = document.getElementById('f_address');
+    if (addrInput.value === 'מאתר כתובת...') addrInput.value = '';
+  }
+}
+
+async function submitForm(){
+  const cond = document.querySelector('input[name="f_cond"]:checked');
+  const name = document.getElementById('f_name').value.trim();
+  const phone = document.getElementById('f_phone').value.trim();
+  const email = document.getElementById('f_email').value.trim();
+  const errorEl = document.getElementById('f_error');
+
+  if (!cond || !name || !phone || !email){
+    errorEl.style.display = 'block';
+    return;
+  }
+  errorEl.style.display = 'none';
+
+  const poi = Array.from(document.querySelectorAll('#f_poi .tag-chip.selected')).map(el => el.dataset.key);
+  const existing = document.getElementById('f_existing').value;
+
+  const submitBtn = document.getElementById('submitBtn');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'שולח...';
+
+  const { data, error } = await sb.rpc('submit_bike_parking_report', {
+    p_lat: pendingLatLng.lat,
+    p_lng: pendingLatLng.lng,
+    p_address: document.getElementById('f_address').value.trim(),
+    p_parking_condition: cond.value,
+    p_reporter_name: name,
+    p_reporter_phone: phone,
+    p_reporter_email: email,
+    p_existing_spaces_count: existing ? parseInt(existing, 10) : null,
+    p_points_of_interest: poi,
+    p_other_poi_text: poi.includes('other') ? (document.getElementById('f_poi_other').value.trim() || null) : null,
+    p_comments: document.getElementById('f_comments').value.trim() || null,
+  });
+
+  submitBtn.disabled = false;
+  submitBtn.textContent = 'שליחת דיווח';
+
+  if (error){
+    console.error(error);
+    errorEl.textContent = 'שגיאה בשליחת הדיווח: ' + error.message;
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  const row = data && data[0];
+  document.getElementById('formView').style.display = 'none';
+  document.getElementById('successPanel').style.display = 'flex';
+  document.getElementById('caseNoDisplay').textContent =
+    `מס' תיק: ${row ? row.case_number : ''}\n${new Date().toLocaleDateString('he-IL')}`;
+
+  loadData(); // refetch so the new pin (status: pending) appears on the map
+}
+
+// ---------- export ----------
+function exportCsv(){
+  if (!allRecords.length){
+    alert('אין נתונים לייצוא.');
+    return;
+  }
+  const headers = ['id','address','reporterName','parkingCondition','pointsOfInterest','otherPoiText','comments','status','createdAt'];
+  const rows = allRecords.map(r => headers.map(h => {
+    let v = r[h];
+    if (h === 'parkingCondition') v = condLabel(v);
+    if (h === 'status') v = (STATUS_META[v]||{}).label || v;
+    if (h === 'pointsOfInterest') v = (v||[]).map(poiLabel).join('; ');
+    if (v == null) v = '';
+    return `"${String(v).replace(/"/g,'""')}"`;
+  }).join(','));
+  const csv = '﻿' + headers.join(',') + '\n' + rows.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'bike-parking-submissions.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ---------- boot ----------
+initMap();
+if (window.sb) {
+  loadData();
+} else {
+  window.addEventListener('sb-ready', loadData, { once: true });
+}
+</script>
+</body>
+</html>

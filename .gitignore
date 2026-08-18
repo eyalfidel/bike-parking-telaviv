@@ -1,0 +1,14 @@
+# Raw data exports contain real citizens' PII (name/phone/email) — never commit
+/data/
+
+# Seed migrations embed the same PII inline — never commit
+supabase/migrations/*seed*.sql
+RUN_IN_SUPABASE_SQL_EDITOR.sql
+FIX_AND_SEED.sql
+CLEANUP_BIKE_PARKING_LEFTOVERS.sql
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+supabase/migrations/20260818000001_init_schema.sql
+supabase/migrations/20260818000002_seed_existing_submissions.sql

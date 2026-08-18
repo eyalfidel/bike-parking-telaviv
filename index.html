@@ -57,6 +57,10 @@
   header nav{display:flex;gap:4px;margin-inline-start:16px;}
   header nav button{background:none;border:none;color:#fff;opacity:.85;font-size:13px;padding:6px 10px;border-radius:8px;cursor:pointer;font-family:inherit;}
   header nav button:hover{background:rgba(255,255,255,.15);opacity:1;}
+  #hamburgerBtn{display:none;background:none;border:none;color:#fff;font-size:20px;padding:6px 10px;cursor:pointer;order:-1;margin-inline-end:8px;}
+  #mobileNav{display:none;position:absolute;top:100%;right:0;left:0;background:var(--primary);flex-direction:column;box-shadow:var(--shadow);z-index:1300;}
+  #mobileNav.open{display:flex;}
+  #mobileNav a, #mobileNav button{color:#fff;background:none;border:none;text-align:right;padding:14px 18px;font-size:14px;border-top:1px solid rgba(255,255,255,.15);cursor:pointer;font-family:inherit;text-decoration:none;}
   main{flex:1;position:relative;}
   #map{position:absolute;inset:0;}
 
@@ -173,13 +177,22 @@
     #bottomCard{right:8px;left:8px;width:auto;}
     #filterPanel{right:8px;width:calc(100vw - 16px);}
     #legendPanel{right:8px;}
+
+    /* matches the original app: nav collapses into a hamburger, and
+       filter/legend move to the left side stacked vertically */
+    header nav{display:none;}
+    #hamburgerBtn{display:block;}
+    #filterToggle{top:14px;left:14px;right:auto;}
+    #legendToggle{top:62px;left:14px;right:auto;}
+    #legendPanel{left:14px;right:auto;top:106px;}
   }
 </style>
 </head>
 <body>
 
-<header>
+<header style="position:relative;">
   <div style="display:flex;align-items:center;">
+    <button id="hamburgerBtn" type="button" onclick="toggleMobileNav()" aria-label="תפריט">☰</button>
     <div class="title-block">
       <h1>מיפוי צרכים - עמדות קשירה לאופניים</h1>
       <p>תל אביב-יפו</p>
@@ -189,6 +202,11 @@
       <button type="button" onclick="togglePrivacy(true)">פרטיות</button>
       <a href="admin.html" style="color:#fff;opacity:.85;font-size:13px;padding:6px 10px;text-decoration:none;">גישת מנהל</a>
     </nav>
+  </div>
+  <div id="mobileNav">
+    <button type="button" onclick="toggleMobileNav(false)">מפה</button>
+    <button type="button" onclick="togglePrivacy(true);toggleMobileNav(false)">פרטיות</button>
+    <a href="admin.html">גישת מנהל</a>
   </div>
 </header>
 
@@ -651,6 +669,13 @@ function exportCsv(){
   a.href = url; a.download = 'bike-parking-submissions.csv';
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ---------- mobile nav ----------
+function toggleMobileNav(force){
+  const nav = document.getElementById('mobileNav');
+  const show = force !== undefined ? force : !nav.classList.contains('open');
+  nav.classList.toggle('open', show);
 }
 
 // ---------- privacy modal ----------
